@@ -86,6 +86,11 @@ label, .lab { display: grid; gap: 6px; font-size: 14px; color: var(--muted); fon
 .avail.sold { background: #DC2626; }
 .avail.big { position: static; display: inline-block; font-size: 15px; padding: 5px 12px; }
 .card.sold .media img { opacity: .5; filter: grayscale(.6); }
+.share { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.share .sh-t { font-weight: 700; margin-right: 2px; }
+.share .sh { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; border: 2px solid var(--line); background: #fff; color: var(--fg); font: 700 14px/1 inherit; text-decoration: none; cursor: pointer; }
+.share .sh.wa { background: #25D366; border-color: #25D366; color: #fff; }
+.share .sh.fb { background: #1877F2; border-color: #1877F2; color: #fff; }
 .soc { display: flex; align-items: center; gap: 14px; margin-top: 4px; font-size: 14px; color: var(--muted); }
 .heart { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--muted); cursor: pointer; padding: 6px 8px; margin: -6px -8px; border-radius: 10px; }
 .heart.on { color: #E5254B; }
@@ -887,6 +892,45 @@ function toast(msg) {
   var t = $('toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.id); toast.id = setTimeout(function () { t.hidden = true; }, 3200);
 }
+function listingUrl(l) { return 'https://mayauto976.yt/?a=' + encodeURIComponent(l.id); }
+function shareText(l) { return '🚗 ' + l.title + ' · ' + money.format(l.price) + ' · ' + l.city + '\nVoir l\'annonce sur May\'Auto976 :'; }
+function shareHtml(l) {
+  var u = listingUrl(l), t = shareText(l);
+  return '<div class="share"><span class="sh-t">Partager :</span>' +
+    '<a class="sh wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(t + ' ' + u) + '">WhatsApp</a>' +
+    '<a class="sh fb" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(u) + '">Facebook</a>' +
+    (navigator.share ? '<button class="sh" type="button" id="sh-native">📤 Autres</button>' : '') +
+    '<button class="sh" type="button" id="sh-copy">🔗 Copier le lien</button></div>';
+}
+function countShare(l, channel) {
+  var s = SOCIAL[l.id] || (SOCIAL[l.id] = { likes: 0, views: 0, shares: 0 });
+  var key = l.id + ':' + channel;
+  if (!countShare.done) countShare.done = {};
+  if (!countShare.done[key]) { countShare.done[key] = true; s.shares = (s.shares || 0) + 1; refreshSocial(l.id); }
+  try { var r = sb.rpc('track_share', { p_listing: l.id, p_vid: visitorId(), p_channel: channel }); if (r && r.then) r.then(function () {}, function () {}); } catch (e) {}
+}
+function bindShare(l) {
+  var n = $('sh-native'), c = $('sh-copy');
+  Array.prototype.forEach.call(document.querySelectorAll('.share .sh.wa, .share .sh.fb'), function (a) {
+    a.addEventListener('click', function () { countShare(l, a.classList.contains('wa') ? 'whatsapp' : 'facebook'); });
+  });
+  if (n) n.addEventListener('click', function () { countShare(l, 'autres'); try { navigator.share({ title: l.title, text: shareText(l), url: listingUrl(l) }).catch(function () {}); } catch (e) {} });
+  if (c) c.addEventListener('click', async function () {
+    var u = listingUrl(l), ok = false;
+    try { await navigator.clipboard.writeText(u); ok = true; } catch (e) {
+      try { var ta = document.createElement('textarea'); ta.value = u; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); document.body.removeChild(ta); } catch (e2) {}
+    }
+    if (ok) countShare(l, 'lien');
+    toast(ok ? 'Lien copié. Vous pouvez le coller où vous voulez.' : 'Copie impossible : ' + u);
+  });
+}
+function openFromLink() {
+  var id = '';
+  try { id = new URLSearchParams(location.search).get('a') || ''; } catch (e) {}
+  if (!id) return;
+  var l = all().filter(function (x) { return x.id === id; })[0];
+  if (l) openDetail(id); else toast('Cette annonce n\'est plus disponible.');
+}
 function openDetail(id) {
   var l = all().filter(function (x) { return x.id === id; })[0];
   if (!l) return;
@@ -913,6 +957,7 @@ function openDetail(id) {
     '<div class="row"><span class="price">' + money.format(l.price) + '</span>' + plate(l) + availHtml(l, true) + '</div>' +
     (l.status === 'sold' ? '<p class="proto" style="margin:0">Cette annonce est vendue : elle n\'est plus disponible.</p>' : '') +
     '<div class="soc-wrap" data-soc="' + esc(l.id) + '">' + socHtml(l.id) + '</div>' +
+    shareHtml(l) +
     '<p class="proto" style="margin:0">📍 ' + esc(l.city) + (l.createdAt ? ' · ' + esc(ago(l.createdAt)) : '') + '</p>' +
     '<dl class="specs">' + rows + '</dl>' +
     '<p style="margin:0">' + esc(l.desc || '') + '</p>' +
@@ -929,7 +974,7 @@ function openDetail(id) {
     $('d-main').src = b.getAttribute('data-ph');
     Array.prototype.forEach.call($('d-thumbs').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
   });
-  trackListingView(l);
+  trackListingView(l); bindShare(l);
   if (canEdit) $('edit-ad').addEventListener('click', function () { openEdit(l); });
   if (!canSell && l.status !== 'sold') bindContact(l);
   if (canSell && l.status !== 'sold') $('promo-ad').addEventListener('click', function () { openPromo(l.id); });
@@ -968,18 +1013,18 @@ async function loadSocial() {
   if (!sb) return;
   try {
     var r = await sb.rpc('listing_stats');
-    if (!r.error) { SOCIAL = {}; (r.data || []).forEach(function (x) { SOCIAL[x.listing_id] = { likes: x.likes, views: x.views }; }); }
+    if (!r.error) { SOCIAL = {}; (r.data || []).forEach(function (x) { SOCIAL[x.listing_id] = { likes: x.likes, views: x.views, shares: x.shares || 0 }; }); }
   } catch (e) {}
   MYLIKES = {};
   if (currentUser) { try { var m = await sb.rpc('my_likes'); if (!m.error) (m.data || []).forEach(function (id) { MYLIKES[id] = true; }); } catch (e) {} }
 }
 function socHtml(id) {
-  var s = SOCIAL[id] || { likes: 0, views: 0 }, on = !!MYLIKES[id];
-  return '<span class="soc"><span class="heart' + (on ? ' on' : '') + '" role="button" tabindex="0" data-like="' + esc(id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Retirer mon j\'aime' : 'J\'aime') + '"><span class="h">' + (on ? '❤️' : '🤍') + '</span><span class="n">' + s.likes + '</span></span><span title="Vues">👁 ' + s.views + '</span></span>';
+  var s = SOCIAL[id] || { likes: 0, views: 0, shares: 0 }, on = !!MYLIKES[id];
+  return '<span class="soc"><span class="heart' + (on ? ' on' : '') + '" role="button" tabindex="0" data-like="' + esc(id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Retirer mon j\'aime' : 'J\'aime') + '"><span class="h">' + (on ? '❤️' : '🤍') + '</span><span class="n">' + s.likes + '</span></span><span title="Vues">👁 ' + s.views + '</span><span title="Partages">↗️ ' + (s.shares || 0) + '</span></span>';
 }
 async function toggleLike(id) {
   if (!currentUser) { openAuth('login', 'Connectez-vous ou créez un compte gratuit pour aimer une annonce.'); return; }
-  var s = SOCIAL[id] || (SOCIAL[id] = { likes: 0, views: 0 }), was = !!MYLIKES[id];
+  var s = SOCIAL[id] || (SOCIAL[id] = { likes: 0, views: 0, shares: 0 }), was = !!MYLIKES[id];
   if (was) { delete MYLIKES[id]; s.likes = Math.max(0, s.likes - 1); } else { MYLIKES[id] = true; s.likes++; }
   refreshSocial(id); if (state.favs || state.sort === 'likes') render();
   try {
@@ -1596,6 +1641,7 @@ async function openStats() {
     var acc = null; try { var ar = await sb.rpc('admin_account_stats'); if (!ar.error) acc = ar.data; } catch (e1) {}
     var ls = null; try { var lr = await sb.rpc('admin_listing_stats'); if (!lr.error) ls = lr.data; } catch (e2) {}
     var ct = null; try { var cr = await sb.rpc('admin_contact_stats'); if (!cr.error) ct = cr.data; } catch (e3) {}
+    var shs = null; try { var hr = await sb.rpc('admin_share_stats'); if (!hr.error) shs = hr.data; } catch (e4) {}
     var soc = null; try { var sr = await sb.rpc('admin_social_stats'); if (!sr.error) soc = sr.data; } catch (e0) {}
     var d = r.data, sm = d.summary;
     function tile(k, o) { return '<div class="tile"><span class="k">' + k + '</span><span class="v">' + nb.format(o.v) + '</span><span class="p">' + nb.format(o.p) + ' pages vues</span></div>'; }
@@ -1631,6 +1677,8 @@ async function openStats() {
       (soc ? '<h3 style="margin:18px 0 6px">Annonces : ❤️ J\'aime et 👁 vues</h3><div class="tiles">' +
         '<div class="tile"><span class="k">❤️ J\'aime (total)</span><span class="v">' + nb.format(soc.likes_total) + '</span><span class="p">' + nb.format(soc.likes_7) + ' sur 7 j · ' + nb.format(soc.likes_30) + ' sur 30 j' + (soc.likes_365 != null ? ' · ' + nb.format(soc.likes_365) + ' sur l\'année' : '') + '</span></div>' +
         '<div class="tile"><span class="k">👁 Vues d\'annonces (total)</span><span class="v">' + nb.format(soc.views_total) + '</span><span class="p">' + nb.format(soc.views_0) + ' aujourd\'hui · ' + nb.format(soc.views_7) + ' sur 7 j · ' + nb.format(soc.views_30) + ' sur 30 j' + (soc.views_365 != null ? ' · ' + nb.format(soc.views_365) + ' sur l\'année' : '') + '</span></div></div>' +
+        (shs ? '<div class="tiles"><div class="tile"><span class="k">↗️ Partages (total)</span><span class="v">' + nb.format(shs.total) + '</span><span class="p">' + nb.format(shs.d7) + ' sur 7 j · ' + nb.format(shs.d30) + ' sur 30 j · ' + nb.format(shs.d365) + ' sur l\'année</span></div>' +
+        '<div class="tile"><span class="k">Par bouton</span><span class="p">WhatsApp ' + nb.format(shs.whatsapp) + ' · Facebook ' + nb.format(shs.facebook) + '<br>Autres ' + nb.format(shs.autres) + ' · Lien copié ' + nb.format(shs.lien) + '</span></div></div>' : '') +
         '<h3 style="margin:14px 0 6px">Top 10 des annonces les plus vues</h3><div class="tablewrap"><table><thead><tr><th>Annonce</th><th class="num">❤️</th><th class="num">👁</th></tr></thead><tbody>' +
         ((soc.top || []).length ? soc.top.map(function (x) { return '<tr><td>' + esc(x.title) + ' <span class="city">· ' + esc(x.city) + '</span></td><td class="num">' + nb.format(x.likes) + '</td><td class="num">' + nb.format(x.views) + '</td></tr>'; }).join('') : '<tr><td colspan="3" class="city">Pas encore de données.</td></tr>') +
         '</tbody></table></div>' : '') +
@@ -1731,6 +1779,7 @@ async function applySession(session) {
   loadReviews();
   await loadSocial();
   await loadListings();
+  openFromLink();
 }
 function pageUrl() { return location.href.split('#')[0].split('?')[0]; }
 
