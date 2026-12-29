@@ -91,6 +91,13 @@ label, .lab { display: grid; gap: 6px; font-size: 14px; color: var(--muted); fon
 .share .sh { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; border: 2px solid var(--line); background: #fff; color: var(--fg); font: 700 14px/1 inherit; text-decoration: none; cursor: pointer; }
 .share .sh.wa { background: #25D366; border-color: #25D366; color: #fff; }
 .share .sh.fb { background: #1877F2; border-color: #1877F2; color: #fff; }
+.estbanner { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 22px 0; padding: 18px 20px; border-radius: 20px; background: linear-gradient(120deg, #E6F7EE, #D7EEFB); border: 2px solid #B7E1CB; }
+.estbanner h2 { font: 700 26px/1.1 var(--display); text-transform: uppercase; margin: 0 0 4px; }
+.estbanner p { margin: 0; color: #34455C; }
+.estres { margin-top: 16px; border: 2px solid #17A34A; background: #F1FBF5; border-radius: 16px; padding: 16px; }
+.estres .big { font: 700 40px/1.05 var(--display); color: #0A6FD0; margin: 4px 0; }
+.estres .rng { font-weight: 700; color: #1F2A3C; }
+.estres small { color: #5B6B82; display: block; margin-top: 8px; line-height: 1.4; }
 .soc { display: flex; align-items: center; gap: 14px; margin-top: 4px; font-size: 14px; color: var(--muted); }
 .heart { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--muted); cursor: pointer; padding: 6px 8px; margin: -6px -8px; border-radius: 10px; }
 .heart.on { color: #E5254B; }
@@ -304,6 +311,7 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
     <div class="top-actions" id="menu" hidden>
       <span class="who" id="who" hidden></span>
       <button class="btn cta" type="button" id="open-form">Déposer une annonce</button>
+      <button class="btn" type="button" id="open-est">💶 Estimer mon véhicule</button>
       <button class="btn" type="button" id="open-sales">Mes ventes</button>
       <button class="btn" type="button" id="open-msgs" hidden>Messages<span class="badge-n" id="msg-badge" hidden></span></button>
       <button class="btn" type="button" id="open-favs" hidden aria-pressed="false">❤️ Favoris</button>
@@ -340,6 +348,11 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
       </div>
       <div class="stats" id="stats" aria-live="polite"></div>
     </div>
+  </section>
+
+  <section class="estbanner" id="est-banner" aria-label="Estimation gratuite">
+    <div><h2>💶 Combien vaut votre véhicule ?</h2><p>Estimation de prix gratuite : voiture, moto, bateau, utilitaire et engin. Sans compte, en 1 minute.</p></div>
+    <button class="btn cta" type="button" id="est-home">Estimer gratuitement</button>
   </section>
 
   <section class="featured" id="featured" hidden>
@@ -620,6 +633,38 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
       <button class="btn primary" type="submit" id="rv-send">Publier mon avis</button>
       <button class="btn" type="button" id="rv-del" hidden>Supprimer mon avis</button>
     </form>
+  </div>
+</div>
+
+<div class="overlay" id="estwrap" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="est-head" style="max-width:560px">
+    <button class="close" type="button" data-close aria-label="Fermer">✕</button>
+    <h2 id="est-head">Estimer mon véhicule</h2>
+    <p class="proto" style="margin-top:0">Gratuit, sans compte. Estimation indicative du prix de vente à Mayotte, calculée à partir des annonces du site et de l'âge du véhicule.</p>
+    <form class="authform" id="est-form">
+      <label for="e-kind">Catégorie
+        <select id="e-kind" class="field">
+          <option value="voiture">Voiture</option>
+          <option value="moto">Moto ou scooter</option>
+          <option value="utilitaire">Utilitaire ou engin</option>
+          <option value="bateau">Bateau</option>
+        </select>
+      </label>
+      <label for="e-model">Marque et modèle <input class="field" id="e-model" type="text" maxlength="60" placeholder="Ex. Renault Clio 4, Yamaha NMAX 125" autocomplete="off"></label>
+      <label for="e-year">Année <input class="field" id="e-year" type="number" inputmode="numeric" min="1960" max="2100" placeholder="Ex. 2018" required></label>
+      <label for="e-use"><span id="e-use-t">Kilométrage (km)</span> <input class="field" id="e-use" type="number" inputmode="numeric" min="0" placeholder="Ex. 70000"></label>
+      <label for="e-cond">État général
+        <select id="e-cond" class="field">
+          <option value="1.08">Excellent</option>
+          <option value="1" selected>Bon</option>
+          <option value="0.88">Correct</option>
+          <option value="0.6">À réparer</option>
+        </select>
+      </label>
+      <label for="e-new">Prix neuf approximatif en € (facultatif) <input class="field" id="e-new" type="number" inputmode="numeric" min="0" placeholder="Ex. 17000"></label>
+      <button class="btn primary" type="submit">Estimer</button>
+    </form>
+    <div id="est-out" aria-live="polite"></div>
   </div>
 </div>
 
@@ -1150,7 +1195,7 @@ function openPromo(preId, fresh) {
     } else if (paymentsOn()) startCheckout({ type: 'promo', listing: id, days: d }, go);
   });
 }
-function closeAll() { $('reviewwrap').hidden = true; $('statswrap').hidden = true; $('promowrap').hidden = true;  $('detail').hidden = true; $('formwrap').hidden = true; $('saleswrap').hidden = true; $('authwrap').hidden = true; $('adminwrap').hidden = true; $('msgwrap').hidden = true; stopChat(); }
+function closeAll() { $('estwrap').hidden = true; $('reviewwrap').hidden = true; $('statswrap').hidden = true; $('promowrap').hidden = true;  $('detail').hidden = true; $('formwrap').hidden = true; $('saleswrap').hidden = true; $('authwrap').hidden = true; $('adminwrap').hidden = true; $('msgwrap').hidden = true; stopChat(); }
 var chat = { id: null, timer: null, count: 0 };
 var inboxRows = [];
 function stopChat() { clearInterval(chat.timer); chat.timer = null; chat.id = null; }
@@ -1370,6 +1415,13 @@ $('open-form').addEventListener('click', function () {
   $('f-as').textContent = currentUser.accountType === 'professionnel'
     ? 'Vous publiez en tant que professionnel' + (currentUser.company ? ' (' + currentUser.company + ').' : '.')
     : 'Vous publiez en tant que particulier.';
+  var pf = window.__prefill; window.__prefill = null;
+  if (pf) {
+    $('f-kind').value = pf.kind; updateFormFields();
+    $('f-title').value = pf.title || ''; $('f-price').value = pf.price || '';
+    if (pf.year) $('f-year').value = pf.year;
+    if (pf.use != null && pf.use !== '') $('f-km').value = pf.use;
+  }
   updateFormFields();
   $('formwrap').hidden = false; $('f-title').focus();
 });
@@ -1642,6 +1694,7 @@ async function openStats() {
     var ls = null; try { var lr = await sb.rpc('admin_listing_stats'); if (!lr.error) ls = lr.data; } catch (e2) {}
     var ct = null; try { var cr = await sb.rpc('admin_contact_stats'); if (!cr.error) ct = cr.data; } catch (e3) {}
     var shs = null; try { var hr = await sb.rpc('admin_share_stats'); if (!hr.error) shs = hr.data; } catch (e4) {}
+    var es = null; try { var er = await sb.rpc('admin_estimate_stats'); if (!er.error) es = er.data; } catch (e7) {}
     var soc = null; try { var sr = await sb.rpc('admin_social_stats'); if (!sr.error) soc = sr.data; } catch (e0) {}
     var d = r.data, sm = d.summary;
     function tile(k, o) { return '<div class="tile"><span class="k">' + k + '</span><span class="v">' + nb.format(o.v) + '</span><span class="p">' + nb.format(o.p) + ' pages vues</span></div>'; }
@@ -1657,6 +1710,10 @@ async function openStats() {
     }
     var head = '<thead><tr><th></th><th class="num">Visiteurs</th><th class="num">Pages vues</th></tr></thead>';
     body.innerHTML = '<div class="tiles">' + tile('Aujourd\'hui', sm.j0) + tile('7 derniers jours', sm.j7) + tile('30 derniers jours', sm.j30) + tile('3 derniers mois', sm.j90) + (sm.j365 ? tile('Cette année (365 j)', sm.j365) : '') + '</div>' +
+      (es ? '<h3 style="margin:18px 0 6px">💶 Estimations de prix</h3><div class="tiles">' +
+        '<div class="tile"><span class="k">Estimations (total)</span><span class="v">' + nb.format(es.total) + '</span><span class="p">' + nb.format(es.today) + ' aujourd\'hui · ' + nb.format(es.d7) + ' sur 7 j · ' + nb.format(es.d30) + ' sur 30 j · ' + nb.format(es.d365) + ' sur l\'année</span></div>' +
+        '<div class="tile"><span class="k">Utilisateurs / annonces lancées</span><span class="v">' + nb.format(es.people) + '</span><span class="p">visiteurs différents · ' + nb.format(es.posted) + ' ont cliqué « Déposer mon annonce à ce prix »</span></div></div>' +
+        ((es.by_kind || []).length ? '<div class="tablewrap"><table><thead><tr><th>Catégorie</th><th class="num">Estimations</th></tr></thead><tbody>' + es.by_kind.map(function (x) { return '<tr><td>' + esc(KIND_LABELS[x.kind] || x.kind) + '</td><td class="num">' + nb.format(x.n) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') : '') +
       (ct ? '<h3 style="margin:18px 0 6px">📞 Contacts sur les annonces</h3><div class="tiles">' +
         '<div class="tile"><span class="k">Contacts (total)</span><span class="v">' + nb.format(ct.msg_total + ct.tel_total) + '</span><span class="p">' + nb.format(ct.listings_contacted) + ' annonces contactées</span></div>' +
         '<div class="tile"><span class="k">💬 Messages ouverts</span><span class="v">' + nb.format(ct.msg_total) + '</span><span class="p">' + nb.format(ct.msg_7) + ' sur 7 j · ' + nb.format(ct.msg_30) + ' sur 30 j · ' + nb.format(ct.msg_365) + ' sur l\'année</span></div>' +
@@ -1928,6 +1985,67 @@ if (/[?&]paiement=ok/.test(location.search)) {
   var mo = new MutationObserver(function () { var on = !$('msg-badge').hidden; $('menu-dot').hidden = !on; $('user-dot').hidden = !on; });
   mo.observe($('msg-badge'), { attributes: true, attributeFilter: ['hidden'] });
 })();
+
+// ===== Estimation de prix gratuite =====
+var EST = {
+  voiture:    { first: 0.80, yearly: 0.90, usePerYear: 12000, useStep: 10000, usePenalty: 0.025, maxAge: 40 },
+  moto:       { first: 0.82, yearly: 0.90, usePerYear: 5000,  useStep: 5000,  usePenalty: 0.03,  maxAge: 40 },
+  utilitaire: { first: 0.80, yearly: 0.89, usePerYear: 15000, useStep: 10000, usePenalty: 0.025, maxAge: 40 },
+  bateau:     { first: 0.85, yearly: 0.93, usePerYear: 80,    useStep: 100,   usePenalty: 0.04,  maxAge: 50 }
+};
+function estRound(v) { var st = v < 5000 ? 50 : v < 30000 ? 100 : 500; return Math.max(0, Math.round(v / st) * st); }
+function estDepreciation(kind, year, use, cond, priceNew) {
+  var p = EST[kind], age = Math.max(0, new Date().getFullYear() - year);
+  var f = age === 0 ? 0.92 : p.first * Math.pow(p.yearly, Math.max(0, age - 1));
+  if (use != null && use !== '' && !isNaN(use)) {
+    var exp = p.usePerYear * Math.max(age, 1);
+    var adj = ((use - exp) / p.useStep) * p.usePenalty;
+    f *= 1 - Math.max(-0.2, Math.min(0.3, adj));
+  }
+  f = Math.max(0.08, f) * cond;
+  return priceNew * f;
+}
+function openEstimate() { closeAll(); $('est-out').innerHTML = ''; $('estwrap').hidden = false; updateEstFields(); setTimeout(function () { $('e-model').focus(); }, 50); }
+function updateEstFields() { $('e-use-t').textContent = $('e-kind').value === 'bateau' ? 'Heures moteur' : 'Kilométrage (km)'; }
+$('e-kind').addEventListener('change', updateEstFields);
+['open-est', 'est-home'].forEach(function (id) { $(id).addEventListener('click', openEstimate); });
+$('est-form').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var kind = $('e-kind').value, model = $('e-model').value.trim(), year = Number($('e-year').value), use = $('e-use').value === '' ? null : Number($('e-use').value);
+  var cond = Number($('e-cond').value), priceNew = Number($('e-new').value) || 0, out = $('est-out');
+  if (!year || year < 1960 || year > new Date().getFullYear() + 1) { toast('Indiquez une année valide.'); return; }
+  var btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+  var site = null;
+  try { var r = await sb.rpc('estimate_comparables', { p_kind: kind, p_year: year, p_km: kind === 'bateau' ? null : use, p_hours: kind === 'bateau' ? use : null, p_words: model }); if (!r.error) site = r.data; } catch (e1) {}
+  btn.disabled = false;
+  var estId = null;
+  try { var tr = await sb.rpc('track_estimate', { p_kind: kind, p_vid: visitorId() }); if (!tr.error) estId = tr.data; } catch (e5) {}
+  var low, mid, high, how;
+  if (site && site.n >= 3) {
+    var adjc = 1 + (cond - 1) / 2;
+    mid = site.median * adjc; low = Math.min(site.low * adjc, mid * 0.92); high = Math.max(site.high * adjc, mid * 1.08);
+    how = 'Basée sur <b>' + site.n + ' annonces ' + (site.match === 'modele' ? 'du même modèle' : 'de la même catégorie') + '</b> publiées sur May\'Auto976 (prix réels des ventes quand elles sont connues).';
+  } else if (priceNew > 0) {
+    mid = estDepreciation(kind, year, use, cond, priceNew); low = mid * 0.85; high = mid * 1.15;
+    how = 'Calculée à partir du prix neuf, de l\'âge et ' + (kind === 'bateau' ? 'des heures moteur' : 'du kilométrage') + ' : il y a encore peu d\'annonces comparables sur le site.';
+  } else {
+    out.innerHTML = '<div class="estres"><b>Pas encore assez d\'annonces comparables sur le site.</b><br>Indiquez le <b>prix neuf approximatif</b> du véhicule (même grossier) pour obtenir une estimation calculée à partir de son âge et de son usage.</div>';
+    return;
+  }
+  mid = estRound(mid); low = estRound(low); high = estRound(high);
+  var title = model ? model + (year ? ' ' + year : '') : KIND_LABELS[kind] + ' ' + year;
+  out.innerHTML = '<div class="estres"><div class="rng">Estimation du prix de vente</div><div class="big">' + money.format(mid) + '</div>' +
+    '<div class="rng">Fourchette : ' + money.format(low) + ' à ' + money.format(high) + '</div>' +
+    '<small>' + how + ' Estimation <b>indicative</b> : ce n\'est pas une expertise. L\'état réel, les options, l\'entretien et la demande locale peuvent faire varier le prix.</small></div>' +
+    '<div style="display:grid;gap:8px;margin-top:12px"><button class="btn cta" type="button" id="est-post">Déposer mon annonce à ce prix</button>' +
+    '<button class="btn" type="button" id="est-again">Nouvelle estimation</button></div>';
+  $('est-post').addEventListener('click', function () {
+    window.__prefill = { kind: kind, title: title, price: mid, year: year, use: use };
+    if (estId) { try { var pr = sb.rpc('track_estimate_post', { p_id: estId, p_vid: visitorId() }); if (pr && pr.then) pr.then(function () {}, function () {}); } catch (e6) {} }
+    closeAll(); $('open-form').click();
+  });
+  $('est-again').addEventListener('click', function () { out.innerHTML = ''; $('e-model').focus(); });
+});
 </script>
 
 </body>
