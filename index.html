@@ -254,6 +254,9 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
 .card.feat { border-color: #FFB400; box-shadow: 0 0 0 1.5px #FFB400, 0 6px 16px rgba(255,180,0,.25); }
 .filters { border-radius: 14px; }
 .star { position: absolute; bottom: 10px; left: 10px; z-index: 1; background: #FFB400; color: #101A2C; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; }
+.side .adslot { margin: 0; padding: 16px; border-radius: 14px; flex-direction: column; align-items: stretch; gap: 10px; }
+.side .adslot b { font-size: 22px; }
+.side .adslot .btn { width: 100%; justify-content: center; text-align: center; }
 .adslot { margin: 26px 0 6px; padding: 20px 22px; border-radius: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; color: #fff; background: linear-gradient(120deg, #FF7A1A, #FF4D6D); }
 .adslot b { font: 700 24px/1.1 var(--display); text-transform: uppercase; display: block; }
 .adslot span { color: rgba(255,255,255,.95); font-size: 15px; }
@@ -427,7 +430,8 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
   </div>
 
 
-  <aside class="adslot" aria-label="Publicité">
+  <span id="ad-home"></span>
+  <aside class="adslot" id="adslot" aria-label="Publicité">
     <div><b>Votre annonce en vitrine</b><span>Passez en haut de l'accueil, dans « À la une », à partir de <span id="promo-price-1">5 €</span> par jour.</span></div>
     <button class="btn" type="button" id="open-promo">Mettre une annonce en avant</button>
   </aside>
@@ -2113,6 +2117,14 @@ $('est-form').addEventListener('submit', async function (e) {
   });
   $('est-again').addEventListener('click', function () { out.innerHTML = ''; $('e-model').focus(); });
 });
+
+// Grand écran : « Votre annonce en vitrine » dans la colonne de gauche, sous l'estimation ; téléphone : sous la liste.
+(function () {
+  var ad = $('adslot'), side = document.querySelector('.side'), home = $('ad-home'), mq = window.matchMedia('(min-width: 821px)');
+  function place() { if (mq.matches) side.appendChild(ad); else home.parentNode.insertBefore(ad, home.nextSibling); }
+  place();
+  if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+})();
 </script>
 
 </body>
