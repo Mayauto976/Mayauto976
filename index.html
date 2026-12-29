@@ -98,8 +98,16 @@ label, .lab { display: grid; gap: 6px; font-size: 14px; color: var(--muted); fon
 .estres .big { font: 700 40px/1.05 var(--display); color: #0A6FD0; margin: 4px 0; }
 .estres .rng { font-weight: 700; color: #1F2A3C; }
 .estres small { color: #5B6B82; display: block; margin-top: 8px; line-height: 1.4; }
-.more { text-align: center; margin: 22px 0 6px; }
-.more .btn { min-width: 240px; justify-content: center; }
+.pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 22px 0 6px; }
+.pager button { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--line); background: #fff; color: var(--fg); font: 700 16px/1 inherit; cursor: pointer; }
+.pager button[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pager button:disabled { opacity: .4; cursor: default; }
+.pager .gap { color: var(--muted); padding: 0 2px; }
+.pager .pinfo { flex-basis: 100%; text-align: center; color: var(--muted); font-size: 14px; margin-top: 4px; }
+/* Bandeau « À la une » : défilement horizontal */
+.featured .grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; padding-bottom: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.featured .grid::-webkit-scrollbar { display: none; }
+.featured .grid .card { flex: 0 0 min(78vw, 290px); scroll-snap-align: start; }
 .side { display: grid; gap: 16px; min-width: 0; }
 .est-side { border-radius: 14px; padding: 16px; background: linear-gradient(160deg, #E6F7EE, #D7EEFB); border: 2px solid #B7E1CB; display: grid; gap: 8px; }
 .est-side h3 { font: 700 22px/1.1 var(--display); text-transform: uppercase; margin: 0; }
@@ -414,7 +422,7 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
     <main>
       <div class="bar"><div class="count" id="count" aria-live="polite"></div></div>
       <div class="grid" id="grid"></div>
-      <div class="more" id="more" hidden><button class="btn primary" type="button" id="more-btn">Voir plus d'annonces</button><p class="proto" id="more-info"></p></div>
+      <nav class="pager" id="pager" aria-label="Pages d'annonces" hidden></nav>
     </main>
   </div>
 
@@ -921,7 +929,7 @@ function cardHtml(l, feat) {
     '<span class="row"><span class="price">' + money.format(l.price) + '</span>' + plate(l) + '</span>' +
     '<span class="city">' + esc(l.city) + (l.createdAt ? ' · ' + esc(ago(l.createdAt)) : '') + '</span><span class="soc-wrap" data-soc="' + esc(l.id) + '">' + socHtml(l.id) + '</span></span></button>';
 }
-var PAGE_SIZE = 12, shown = PAGE_SIZE, lastSig = '';
+var PAGE_SIZE = 8, page = 1, lastSig = '';
 function render() {
   if (loadState !== 'ok') {
     $('count').textContent = ''; $('stats').textContent = ''; $('featured').hidden = true;
@@ -934,16 +942,17 @@ function render() {
   $('stats').innerHTML = '<span><b>' + n + '</b>' + (n > 1 ? 'annonces en ligne' : 'annonce en ligne') + '</span><span><b>17</b>communes</span><span>Particuliers et professionnels</span>';
   var feat = actives().filter(function (l) { return featuredIds[l.id]; });
   $('featured').hidden = !feat.length;
-  $('featured-grid').innerHTML = feat.slice(0, 8).map(function (l) { return cardHtml(l, true); }).join('');
+  $('featured-grid').innerHTML = feat.slice(0, 12).map(function (l) { return cardHtml(l, true); }).join('');
   var list = filtered();
   if (state.sort === 'pertinence') list = list.filter(function (l) { return featuredIds[l.id]; }).concat(list.filter(function (l) { return !featuredIds[l.id]; }));
   list = list.filter(function (l) { return l.status !== 'sold'; }).concat(list.filter(function (l) { return l.status === 'sold'; }));
   var sig = JSON.stringify(state);
-  if (sig !== lastSig) { lastSig = sig; shown = PAGE_SIZE; }
-  var total = list.length, visible = list.slice(0, shown);
-  $('count').textContent = (total > visible.length ? visible.length + ' sur ' + total : total) + (total > 1 ? ' annonces' : ' annonce');
-  $('more').hidden = total <= visible.length;
-  $('more-info').textContent = total > visible.length ? 'Vous voyez ' + visible.length + ' annonces sur ' + total + '.' : '';
+  if (sig !== lastSig) { lastSig = sig; page = 1; }
+  var total = list.length, pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (page > pages) page = pages;
+  var visible = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  $('count').textContent = total + (total > 1 ? ' annonces' : ' annonce');
+  renderPager(total, pages);
   if (!list.length) {
     $('grid').innerHTML = '<div class="empty">' + (state.favs ? 'Vous n\'avez pas encore de favori. Touchez le cœur 🤍 d\'une annonce pour la retrouver ici.' : all().length ? 'Aucune annonce ne correspond à votre recherche. Essayez un autre mot, une autre catégorie ou augmentez le prix maximum.' :
       "Aucune annonce pour le moment. Soyez le premier à déposer la vôtre !") + '</div>';
@@ -951,7 +960,41 @@ function render() {
   }
   $('grid').innerHTML = visible.map(function (l) { return cardHtml(l, !!featuredIds[l.id]); }).join('');
 }
-$('more-btn').addEventListener('click', function () { shown += PAGE_SIZE; render(); });
+function renderPager(total, pages) {
+  var el = $('pager');
+  el.hidden = pages <= 1;
+  if (pages <= 1) { el.innerHTML = ''; return; }
+  var nums = [], i;
+  for (i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
+  var h = '<button type="button" data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + ' aria-label="Page précédente">‹</button>', prev = 0;
+  nums.forEach(function (n) {
+    if (prev && n - prev > 1) h += '<span class="gap">…</span>';
+    h += '<button type="button" data-p="' + n + '"' + (n === page ? ' aria-current="page"' : '') + ' aria-label="Page ' + n + '">' + n + '</button>'; prev = n;
+  });
+  h += '<button type="button" data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + ' aria-label="Page suivante">›</button>';
+  h += '<span class="pinfo">Page ' + page + ' sur ' + pages + ' · annonces ' + ((page - 1) * PAGE_SIZE + 1) + ' à ' + Math.min(page * PAGE_SIZE, total) + ' sur ' + total + '</span>';
+  el.innerHTML = h;
+}
+$('pager').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-p]'); if (!b || b.disabled) return;
+  page = Number(b.getAttribute('data-p')); render();
+  try { $('count').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e2) {}
+});
+// Défilement automatique doux du bandeau « À la une »
+(function () {
+  var g = $('featured-grid'), paused = false, timer = null;
+  function tick() {
+    if (paused || document.hidden || $('featured').hidden) return;
+    if (g.scrollWidth <= g.clientWidth + 4) return;
+    var step = (g.querySelector('.card') || { offsetWidth: 280 }).offsetWidth + 14;
+    if (g.scrollLeft + g.clientWidth >= g.scrollWidth - 4) g.scrollTo({ left: 0, behavior: 'smooth' });
+    else g.scrollBy({ left: step, behavior: 'smooth' });
+  }
+  ['pointerdown', 'touchstart', 'mouseenter', 'focusin'].forEach(function (ev) { g.addEventListener(ev, function () { paused = true; }, { passive: true }); });
+  ['mouseleave', 'focusout'].forEach(function (ev) { g.addEventListener(ev, function () { paused = false; }); });
+  g.addEventListener('touchend', function () { setTimeout(function () { paused = false; }, 6000); }, { passive: true });
+  if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(tick, 4000);
+})();
 function setPressed(container, attr, val) {
   Array.prototype.forEach.call(container.querySelectorAll('button'), function (b) {
     b.setAttribute('aria-pressed', b.getAttribute(attr) === val ? 'true' : 'false');
