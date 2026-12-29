@@ -82,7 +82,7 @@ label, .lab { display: grid; gap: 6px; font-size: 14px; color: var(--muted); fon
 .notif-opt { display: flex; gap: 10px; align-items: center; font-size: .92rem; margin-top: 10px; }
 .notif-opt input { width: 20px; height: 20px; flex: none; }
 .btn[aria-pressed="true"]#open-favs { background: #FFE9EE; border-color: #E5254B; color: #E5254B; }
-.avail { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 4px 10px; border-radius: 999px; font: 700 13px/1.2 var(--body, inherit); color: #fff; background: #17A34A; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.avail { position: absolute; right: 8px; bottom: 8px; z-index: 2; padding: 4px 10px; border-radius: 999px; font: 700 13px/1.2 var(--body, inherit); color: #fff; background: #17A34A; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
 .avail.sold { background: #DC2626; }
 .avail.big { position: static; display: inline-block; font-size: 15px; padding: 5px 12px; }
 .card.sold .media img { opacity: .5; filter: grayscale(.6); }
@@ -98,6 +98,15 @@ label, .lab { display: grid; gap: 6px; font-size: 14px; color: var(--muted); fon
 .estres .big { font: 700 40px/1.05 var(--display); color: #0A6FD0; margin: 4px 0; }
 .estres .rng { font-weight: 700; color: #1F2A3C; }
 .estres small { color: #5B6B82; display: block; margin-top: 8px; line-height: 1.4; }
+.more { text-align: center; margin: 22px 0 6px; }
+.more .btn { min-width: 240px; justify-content: center; }
+.side { display: grid; gap: 16px; min-width: 0; }
+.est-side { border-radius: 14px; padding: 16px; background: linear-gradient(160deg, #E6F7EE, #D7EEFB); border: 2px solid #B7E1CB; display: grid; gap: 8px; }
+.est-side h3 { font: 700 22px/1.1 var(--display); text-transform: uppercase; margin: 0; }
+.est-side p { margin: 0; color: #34455C; font-size: .95rem; }
+.est-side .btn { width: 100%; justify-content: center; }
+@media (min-width: 821px) { .estbanner { display: none; } }
+@media (max-width: 820px) { .est-side { display: none; } }
 .soc { display: flex; align-items: center; gap: 14px; margin-top: 4px; font-size: 14px; color: var(--muted); }
 .heart { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--muted); cursor: pointer; padding: 6px 8px; margin: -6px -8px; border-radius: 10px; }
 .heart.on { color: #E5254B; }
@@ -361,6 +370,7 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
   </section>
 
   <div class="layout">
+    <div class="side">
     <aside class="filters" aria-label="Filtres">
       <h2>Filtres</h2>
       <div class="lab">État
@@ -394,10 +404,17 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
       </label>
       <button class="btn" type="button" id="reset">Réinitialiser</button>
     </aside>
+    <aside class="est-side" aria-label="Estimation gratuite">
+      <h3>💶 Combien vaut votre véhicule ?</h3>
+      <p>Estimation de prix gratuite, sans compte, en 1 minute.</p>
+      <button class="btn cta" type="button" id="est-side">Estimer gratuitement</button>
+    </aside>
+    </div>
 
     <main>
       <div class="bar"><div class="count" id="count" aria-live="polite"></div></div>
       <div class="grid" id="grid"></div>
+      <div class="more" id="more" hidden><button class="btn primary" type="button" id="more-btn">Voir plus d'annonces</button><p class="proto" id="more-info"></p></div>
     </main>
   </div>
 
@@ -904,6 +921,7 @@ function cardHtml(l, feat) {
     '<span class="row"><span class="price">' + money.format(l.price) + '</span>' + plate(l) + '</span>' +
     '<span class="city">' + esc(l.city) + (l.createdAt ? ' · ' + esc(ago(l.createdAt)) : '') + '</span><span class="soc-wrap" data-soc="' + esc(l.id) + '">' + socHtml(l.id) + '</span></span></button>';
 }
+var PAGE_SIZE = 12, shown = PAGE_SIZE, lastSig = '';
 function render() {
   if (loadState !== 'ok') {
     $('count').textContent = ''; $('stats').textContent = ''; $('featured').hidden = true;
@@ -920,14 +938,20 @@ function render() {
   var list = filtered();
   if (state.sort === 'pertinence') list = list.filter(function (l) { return featuredIds[l.id]; }).concat(list.filter(function (l) { return !featuredIds[l.id]; }));
   list = list.filter(function (l) { return l.status !== 'sold'; }).concat(list.filter(function (l) { return l.status === 'sold'; }));
-  $('count').textContent = list.length + (list.length > 1 ? ' annonces' : ' annonce');
+  var sig = JSON.stringify(state);
+  if (sig !== lastSig) { lastSig = sig; shown = PAGE_SIZE; }
+  var total = list.length, visible = list.slice(0, shown);
+  $('count').textContent = (total > visible.length ? visible.length + ' sur ' + total : total) + (total > 1 ? ' annonces' : ' annonce');
+  $('more').hidden = total <= visible.length;
+  $('more-info').textContent = total > visible.length ? 'Vous voyez ' + visible.length + ' annonces sur ' + total + '.' : '';
   if (!list.length) {
     $('grid').innerHTML = '<div class="empty">' + (state.favs ? 'Vous n\'avez pas encore de favori. Touchez le cœur 🤍 d\'une annonce pour la retrouver ici.' : all().length ? 'Aucune annonce ne correspond à votre recherche. Essayez un autre mot, une autre catégorie ou augmentez le prix maximum.' :
       "Aucune annonce pour le moment. Soyez le premier à déposer la vôtre !") + '</div>';
     return;
   }
-  $('grid').innerHTML = list.map(function (l) { return cardHtml(l, !!featuredIds[l.id]); }).join('');
+  $('grid').innerHTML = visible.map(function (l) { return cardHtml(l, !!featuredIds[l.id]); }).join('');
 }
+$('more-btn').addEventListener('click', function () { shown += PAGE_SIZE; render(); });
 function setPressed(container, attr, val) {
   Array.prototype.forEach.call(container.querySelectorAll('button'), function (b) {
     b.setAttribute('aria-pressed', b.getAttribute(attr) === val ? 'true' : 'false');
@@ -2008,7 +2032,7 @@ function estDepreciation(kind, year, use, cond, priceNew) {
 function openEstimate() { closeAll(); $('est-out').innerHTML = ''; $('estwrap').hidden = false; updateEstFields(); setTimeout(function () { $('e-model').focus(); }, 50); }
 function updateEstFields() { $('e-use-t').textContent = $('e-kind').value === 'bateau' ? 'Heures moteur' : 'Kilométrage (km)'; }
 $('e-kind').addEventListener('change', updateEstFields);
-['open-est', 'est-home'].forEach(function (id) { $(id).addEventListener('click', openEstimate); });
+['open-est', 'est-home', 'est-side'].forEach(function (id) { $(id).addEventListener('click', openEstimate); });
 $('est-form').addEventListener('submit', async function (e) {
   e.preventDefault();
   var kind = $('e-kind').value, model = $('e-model').value.trim(), year = Number($('e-year').value), use = $('e-use').value === '' ? null : Number($('e-use').value);
