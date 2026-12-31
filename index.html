@@ -432,7 +432,7 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
 
   <span id="ad-home"></span>
   <aside class="adslot" id="adslot" aria-label="Publicité">
-    <div><b>Votre annonce en vitrine</b><span>Passez en haut de l'accueil, dans « À la une », à partir de <span id="promo-price-1">5 €</span> par jour.</span></div>
+    <div><b>Votre annonce en vitrine</b><span>Passez en haut de l'accueil, dans « À la une », <span id="promo-price-1">3 €</span> par jour, ou abonnement Pro à <span id="promo-price-2">10 €</span> par semaine pour 5 annonces.</span></div>
     <button class="btn" type="button" id="open-promo">Mettre une annonce en avant</button>
   </aside>
 
@@ -576,7 +576,7 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 28px; color: var
         <label for="s-company">Nom de l'entreprise
           <input id="s-company" class="field" maxlength="80" autocomplete="organization">
         </label>
-        <label for="s-siret">SIRET (14 chiffres, facultatif)
+        <label for="s-siret">SIRET (14 chiffres)
           <input id="s-siret" class="field" inputmode="numeric" maxlength="20" placeholder="Ex. 123 456 789 00012">
         </label>
       </div>
@@ -797,13 +797,15 @@ var sb = null;
 var SETTINGS = {};
 var unlocked = {}, featuredIds = {};
 function fmtDateLong(d) { return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); }
-var DEFAULT_CONTACT = { piece: 2, moto: 3, bateau: 3, voiture: 5, utilitaire: 5 };
+var DEFAULT_CONTACT = 3; /* tarif unique, toutes catégories */
 function contactPrice(kind) {
-  var v = parseFloat(SETTINGS['contact_price_' + kind]);
-  return isNaN(v) ? (DEFAULT_CONTACT[kind] || 5) : v;
+  var v = parseFloat(SETTINGS.contact_price_voiture);
+  return isNaN(v) ? DEFAULT_CONTACT : v;
 }
 function fmtPct(x) { return String(Math.round(x * 100) / 100).replace('.', ',') + ' %'; }
-function promoPrice() { var v = parseFloat(SETTINGS.promo_price_day); return isNaN(v) ? 5 : v; }
+function promoPrice() { var v = parseFloat(SETTINGS.promo_price_day); return isNaN(v) ? 3 : v; }
+function proSubPrice() { var v = parseFloat(SETTINGS.pro_sub_price_week); return isNaN(v) ? 10 : v; }
+function proSubMax() { var v = parseInt(SETTINGS.pro_sub_max_ads, 10); return isNaN(v) ? 5 : v; }
 function contactStart() { var v = SETTINGS.contact_fees_start; return v ? new Date(v + 'T00:00:00') : null; }
 /* Le déblocage payant n'est exigé que si le paiement est activé ET que la date de début est passée. */
 function contactRequired() { var d = contactStart(); return SETTINGS.payments_enabled === 'true' && !!d && new Date() >= d; }
@@ -820,6 +822,7 @@ function updateFeeTexts() {
   if (form) form.textContent = 'Déposer une annonce est gratuit, et aucun frais de service n\'est prélevé sur vos ventes. Le paiement se fait directement entre vous et l\'acheteur.';
   if (sales) sales.textContent = 'Aucun frais de service sur vos ventes.';
   var pp = $('promo-price-1'); if (pp) pp.textContent = money.format(promoPrice());
+  var p2 = $('promo-price-2'); if (p2) p2.textContent = money.format(proSubPrice());
 }
 async function loadFees() {
   if (!sb) return;
@@ -1227,6 +1230,34 @@ function bindContact(l) {
   });
 }
 var PROMO_DAYS = [1, 3, 7, 14, 30];
+async function renderProBox(box, mine) {
+  box.className = 'authform'; box.style.cssText = 'border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin-bottom:14px';
+  box.innerHTML = '<b>Abonnement Pro : ' + esc(money.format(proSubPrice())) + ' par semaine</b><p class="proto" style="margin:4px 0 0">' + proSubMax() + ' annonces en vitrine en même temps. Sans reconduction automatique : vous renouvelez chaque semaine.</p><div class="empty">Chargement…</div>';
+  var st = null;
+  try { var r = await sb.rpc('my_pro_subscription'); if (!r.error) st = r.data; } catch (e) {}
+  var h = '<b>Abonnement Pro : ' + esc(money.format(proSubPrice())) + ' par semaine</b><p class="proto" style="margin:4px 0 8px">' + proSubMax() + ' annonces en vitrine en même temps. Sans reconduction automatique : vous renouvelez chaque semaine.</p>';
+  if (!st || !st.pro) { box.innerHTML = h + '<p class="proto">Indisponible pour le moment.</p>'; return; }
+  if (!st.verified) { box.innerHTML = h + '<p class="proto">⏳ ' + (st.has_siret ? 'Votre SIRET est en cours de vérification par notre équipe. L\'abonnement sera disponible dès sa validation.' : 'Ajoutez un SIRET valide : écrivez-nous à contact@mayauto976.yt pour le renseigner.') + '</p>'; return; }
+  if (!st.active) {
+    box.innerHTML = h + '<button class="btn primary" type="button" id="pr-sub"' + ((paymentsOn() || isAdmin) ? '' : ' disabled') + '>' + (paymentsOn() ? 'S\'abonner : ' + esc(money.format(proSubPrice())) + ' par carte' : 'Abonnement bientôt disponible') + '</button>';
+    $('pr-sub').addEventListener('click', function (e) { e.target.disabled = true; startCheckout({ type: 'pro_subscription', weeks: 1 }, e.target); });
+    return;
+  }
+  box.innerHTML = h + '<p class="proto">✅ Abonnement actif jusqu\'au ' + esc(new Date(st.ends_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })) + ' · ' + st.used + ' / ' + st.max_ads + ' annonces en vitrine</p>' +
+    mine.map(function (l) {
+      var on = !!featuredIds[l.id];
+      return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin:6px 0"><span>' + esc(l.title) + '</span><button class="linkbtn" type="button" data-pf="' + esc(l.id) + '" data-on="' + (on ? '1' : '0') + '">' + (on ? 'Retirer' : 'Mettre en vitrine') + '</button></div>';
+    }).join('');
+  box.onclick = async function (e) {
+    var b = e.target.closest('[data-pf]'); if (!b) return;
+    b.disabled = true;
+    try {
+      var r = await sb.rpc(b.getAttribute('data-on') === '1' ? 'pro_unfeature_listing' : 'pro_feature_listing', { p_listing: b.getAttribute('data-pf') });
+      if (r.error) throw r.error;
+      await loadPromos(); renderProBox(box, mine);
+    } catch (err) { b.disabled = false; toast(/limite/.test((err && err.message) || '') ? 'Limite de ' + st.max_ads + ' annonces atteinte. Retirez-en une d\'abord.' : 'Action impossible. Réessayez.'); }
+  };
+}
 function openPromo(preId, fresh) {
   closeAll(); $('promowrap').hidden = false;
   var body = $('pr-body');
@@ -1238,6 +1269,8 @@ function openPromo(preId, fresh) {
   }
   var mine = actives().filter(function (l) { return l.owner === currentUser.id; });
   if (!mine.length) { body.innerHTML = '<div class="empty">Vous n\'avez aucune annonce en ligne. Déposez-en une d\'abord, puis revenez ici.</div>'; return; }
+  var proBox = document.createElement('div'); proBox.id = 'pr-pro';
+  if (currentUser.accountType === 'professionnel') renderProBox(proBox, mine);
   body.innerHTML = '<form class="authform" id="pr-form">' +
     '<label for="pr-ad">Annonce<select id="pr-ad" class="field">' + mine.map(function (l) {
       return '<option value="' + esc(l.id) + '"' + (l.id === preId ? ' selected' : '') + '>' + esc(l.title) + (featuredIds[l.id] ? ' (déjà à la une)' : '') + '</option>'; }).join('') + '</select></label>' +
@@ -1245,6 +1278,7 @@ function openPromo(preId, fresh) {
       return '<option value="' + d + '">' + d + (d > 1 ? ' jours' : ' jour') + '</option>'; }).join('') + '</select></label>' +
     '<div class="total"><span>Total</span><span id="pr-total"></span></div>' +
     '<button class="btn primary" type="submit" id="pr-go"></button><p class="proto" id="pr-note"></p></form>';
+  if (proBox.firstChild || currentUser.accountType === 'professionnel') body.insertBefore(proBox, body.firstChild);
   function refresh() {
     var d = parseInt($('pr-days').value, 10);
     $('pr-total').textContent = money.format(d * promoPrice());
@@ -1381,6 +1415,27 @@ async function openAdmin() {
     adminRows = r.data || [];
   } catch (e) { $('adm-body').innerHTML = '<div class="empty">Accès refusé ou erreur de chargement.</div>'; return; }
   renderAdmin();
+  loadAdminPros();
+}
+async function loadAdminPros() {
+  var box = document.getElementById('adm-pros');
+  if (!box) { box = document.createElement('div'); box.id = 'adm-pros'; $('adm-body').parentNode.insertBefore(box, $('adm-body')); }
+  try {
+    var r = await sb.rpc('admin_list_pros'); if (r.error) throw r.error;
+    var rows = r.data || [];
+    box.innerHTML = '<h3 style="margin:8px 0">Professionnels (' + rows.length + ')</h3>' + (rows.length ? rows.map(function (p) {
+      return '<div style="border-bottom:1px solid #eee;padding:6px 0"><b>' + esc(p.company || p.full_name || '') + '</b> · SIRET ' + esc(p.siret || 'manquant') + '<br><span class="city">' + esc(p.email || '') + (p.sub_ends_at ? ' · abonné jusqu\'au ' + new Date(p.sub_ends_at).toLocaleDateString('fr-FR') : '') + '</span><br>' +
+        '<button class="linkbtn" type="button" data-ver="' + esc(p.id) + '" data-val="' + (p.verified ? '0' : '1') + '">' + (p.verified ? 'SIRET vérifié ✓ (retirer)' : 'Marquer le SIRET comme vérifié') + '</button> · ' +
+        '<button class="linkbtn" type="button" data-gift="' + esc(p.id) + '">Offrir 1 semaine d\'abonnement</button></div>';
+    }).join('') : '<div class="empty">Aucun professionnel inscrit.</div>');
+    box.onclick = async function (e) {
+      var v = e.target.closest('[data-ver]'), g = e.target.closest('[data-gift]');
+      try {
+        if (v) { var a = await sb.rpc('admin_set_siret_verified', { p_user: v.getAttribute('data-ver'), p_ok: v.getAttribute('data-val') === '1' }); if (a.error) throw a.error; toast('Mis à jour.'); loadAdminPros(); }
+        if (g) { var b = await sb.rpc('admin_grant_pro_subscription', { p_user: g.getAttribute('data-gift'), p_weeks: 1 }); if (b.error) throw b.error; toast('Semaine offerte.'); loadAdminPros(); }
+      } catch (err) { toast('Action impossible.'); }
+    };
+  } catch (e) { box.innerHTML = ''; }
 }
 function renderAdmin() {
   if (!adminRows.length) { $('adm-body').innerHTML = '<div class="empty">Aucune vente enregistrée pour le moment.</div>'; return; }
@@ -1697,7 +1752,7 @@ var CFG = window.MAYAUTO_CONFIG || {};
 function eur(n) { return String(n).replace('.', ',') + ' €'; }
 function renderInfo() {
   var d = contactStart(), freeUntil = d ? fmtDateLong(d) : '19 mai 2027';
-  var prices = 'pièces ' + eur(contactPrice('piece')) + ', motos et bateaux ' + eur(contactPrice('moto')) + ', voitures et utilitaires ' + eur(contactPrice('voiture'));
+  var prices = 'tarif unique de ' + eur(contactPrice()) + ' pour toutes les catégories';
   $('info-about').innerHTML =
     '<p>May\'Auto976 est la place de marché de l\'auto, de la moto, du bateau et des pièces détachées à Mayotte. Particuliers et professionnels y déposent leurs annonces, neuves ou d\'occasion, et les acheteurs les trouvent dans les 17 communes de l\'île.</p>' +
     '<h3>Notre mission</h3><p>Rassembler au même endroit tout ce qui roule et tout ce qui flotte : voitures, motos et scooters, bateaux, utilitaires et engins, pièces et accessoires. Une recherche simple, des annonces avec photos, et un contact direct avec le vendeur par la messagerie du site.</p>' +
@@ -1711,7 +1766,7 @@ function renderInfo() {
     ['Comment contacter un vendeur ?', 'Ouvrez l\'annonce et touchez « Contacter le vendeur » : vous écrivez par la messagerie du site, et vous pouvez aussi voir son numéro de téléphone. Il faut un compte gratuit.'],
     ['Le contact avec le vendeur est-il payant ?', 'Les coordonnées sont gratuites jusqu\'au ' + freeUntil + '. Ensuite, le déblocage d\'une annonce sera payant, une seule fois par annonce, par carte bancaire : ' + prices + '. Le prix est toujours affiché avant le paiement.'],
     ['Comment se passe le paiement de l\'achat ?', 'Directement entre l\'acheteur et le vendeur. May\'Auto976 n\'intervient pas dans la transaction et ne perçoit aucune somme sur le prix du bien.'],
-    ['Comment mettre mon annonce en avant ?', 'Touchez « Mettre une annonce en avant », choisissez l\'annonce et la durée : elle apparaît dans « À la une » en haut de l\'accueil et en tête des résultats, à ' + eur(promoPrice()) + ' par jour. Cette option ouvrira avec le paiement par carte.'],
+    ['Comment mettre mon annonce en avant ?', 'Touchez « Mettre une annonce en avant », choisissez l\'annonce et la durée : elle apparaît dans « À la une » en haut de l\'accueil et en tête des résultats, à ' + eur(promoPrice()) + ' par jour. Les professionnels (SIRET vérifié) peuvent choisir l\'abonnement Pro : ' + eur(proSubPrice()) + ' par semaine pour ' + proSubMax() + ' annonces en vitrine en même temps. Cette option ouvrira avec le paiement par carte.'],
     ['Comment éviter les arnaques ?', 'Voyez le bien avant de payer et ne versez jamais d\'argent à distance. Rencontrez le vendeur dans un lieu public, demandez la carte grise (ou les papiers du bateau), le certificat de situation administrative, les factures d\'entretien, et vérifiez que le nom du vendeur correspond aux papiers. Méfiez-vous des prix trop bas et des demandes d\'envoi d\'argent.'],
     ['Comment signaler une annonce suspecte ?', 'Écrivez-nous à <a href="mailto:contact@mayauto976.yt">contact@mayauto976.yt</a> en indiquant le titre de l\'annonce. Nous la vérifions et la retirons si nécessaire.'],
     ['Mon bien est vendu : que faire ?', 'Ouvrez votre annonce et touchez « Marquer comme vendu » pour la retirer des résultats.'],
@@ -1728,7 +1783,7 @@ function renderInfo() {
     '<h3>Données personnelles</h3><p>Nous collectons uniquement ce qui est nécessaire au service : les informations de votre compte (nom, e-mail, téléphone, commune, type de compte), vos annonces et photos, vos messages et vos avis. Ces données servent à faire fonctionner le site et à mettre acheteurs et vendeurs en relation ; elles ne sont ni vendues ni cédées à des tiers à des fins publicitaires. Votre numéro de téléphone n\'est visible que des membres qui consultent vos coordonnées. Les messages ne sont pas consultables depuis l\'interface d\'administration du site.</p>' +
     '<p>Vos données sont conservées tant que votre compte est actif, puis supprimées sur demande. Conformément au RGPD, vous disposez d\'un droit d\'accès, de rectification, d\'effacement, d\'opposition, de limitation et de portabilité : écrivez à <a href="mailto:contact@mayauto976.yt">contact@mayauto976.yt</a>. Vous pouvez aussi saisir la CNIL (cnil.fr).</p>' +
     '<h3>Cookies et stockage local</h3><p>Le site n\'utilise ni cookie publicitaire ni outil de suivi tiers. Il enregistre dans votre navigateur le nécessaire à votre connexion et un identifiant aléatoire anonyme pour mesurer la fréquentation (nombre de visiteurs par jour), sans lien avec votre identité.</p>' +
-    '<h3>Conditions d\'utilisation</h3><ul><li>May\'Auto976 est une plateforme de mise en relation : elle n\'est pas partie aux ventes conclues entre membres et ne garantit ni les biens, ni les prix, ni les vendeurs.</li><li>Chaque vendeur est responsable de l\'exactitude de son annonce et de son droit de vendre le bien. Sont interdits : les annonces mensongères, les biens volés, contrefaits ou illicites, et tout contenu injurieux ou trompeur.</li><li>Nous pouvons retirer une annonce, un avis ou un compte qui ne respecte pas ces règles.</li><li>Les avis doivent refléter une expérience réelle du site. Nous pouvons masquer un avis abusif.</li><li>Tarifs : le dépôt d\'annonce est gratuit. Le déblocage des coordonnées d\'un vendeur sera payant à partir du ' + freeUntil + ' (' + prices + ') ; la mise en avant d\'une annonce est facturée ' + eur(promoPrice()) + ' par jour. Les prix sont toujours affichés avant le paiement.</li><li>Droit applicable : droit français.</li></ul>' +
+    '<h3>Conditions d\'utilisation</h3><ul><li>May\'Auto976 est une plateforme de mise en relation : elle n\'est pas partie aux ventes conclues entre membres et ne garantit ni les biens, ni les prix, ni les vendeurs.</li><li>Chaque vendeur est responsable de l\'exactitude de son annonce et de son droit de vendre le bien. Sont interdits : les annonces mensongères, les biens volés, contrefaits ou illicites, et tout contenu injurieux ou trompeur.</li><li>Nous pouvons retirer une annonce, un avis ou un compte qui ne respecte pas ces règles.</li><li>Les avis doivent refléter une expérience réelle du site. Nous pouvons masquer un avis abusif.</li><li>Tarifs : le dépôt d\'annonce est gratuit. Le déblocage des coordonnées d\'un vendeur sera payant à partir du ' + freeUntil + ' (' + prices + ') ; la mise en avant d\'une annonce est facturée ' + eur(promoPrice()) + ' par jour (particuliers) ; l\'abonnement Pro, réservé aux professionnels dont le SIRET est vérifié, coûte ' + eur(proSubPrice()) + ' par semaine pour ' + proSubMax() + ' annonces en vitrine en même temps, sans reconduction automatique. Les prix sont toujours affichés avant le paiement.</li><li>Droit applicable : droit français.</li></ul>' +
     '<h3>Médiation de la consommation</h3><p>Tout consommateur peut recourir gratuitement à un médiateur de la consommation en cas de litige avec le site. Les coordonnées du médiateur seront indiquées ici dès l\'immatriculation de l\'entreprise.</p>' +
     '<h3>Propriété intellectuelle</h3><p>Le nom, le logo et les illustrations de May\'Auto976 sont protégés. Les photos et textes des annonces restent la propriété de leurs auteurs, qui autorisent leur diffusion sur le site.</p>' +
     '<p class="city">Dernière mise à jour : 25 décembre 2026.</p>';
@@ -1951,7 +2006,7 @@ $('signup-form').addEventListener('submit', async function (e) {
   var company = $('s-company').value.trim();
   var siret = $('s-siret').value.replace(/\s/g, '');
   if (type === 'professionnel' && !company) { authMsg("Indiquez le nom de votre entreprise."); return; }
-  if (type === 'professionnel' && siret && !/^[0-9]{14}$/.test(siret)) { authMsg("Le numéro SIRET doit contenir exactement 14 chiffres."); return; }
+  if (type === 'professionnel' && !/^[0-9]{14}$/.test(siret)) { authMsg("Le numéro SIRET doit contenir exactement 14 chiffres."); return; }
   var btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
   try {
     var r = await sb.auth.signUp({
